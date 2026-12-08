@@ -11,11 +11,31 @@ class CourseController extends Controller
 {
     public function index(Request $request)
     {
-        $courses = $request->user()->role === 'admin'
+        $user = $request->user();
+
+        $courses = $user->role === 'admin'
             ? Course::latest()->get()
-            : $request->user()->courses()->latest()->get();
+            : $user->courses()->latest()->get();
 
         return view('course.list', ['courses' => $courses]);
+    }
+
+    public function search(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+        $user = $request->user();
+
+        $query = ($user && $user->role === 'admin')
+            ? Course::query()
+            : $user->courses()->getQuery();
+
+        if ($search !== '') {
+            $query->where('name', 'like', '%' . $search . '%');
+        }
+
+        $courses = $query->latest()->get();
+
+        return response()->json($courses);
     }
 
     public function create()
@@ -25,9 +45,8 @@ class CourseController extends Controller
 
     public function store(Request $request)
     {
-        $course = $request->user()->courses()->create(
-            $request->validate($this->rules())
-        );
+        $validated = $request->validate($this->rules());
+        $course = $request->user()->courses()->create($validated);
 
         return redirect()
             ->route('courses.index')
@@ -38,21 +57,22 @@ class CourseController extends Controller
     {
         Gate::authorize('manage-course', $course);
 
-        return view('course.detail', compact('course'));
+        return view('course.detail', ['course' => $course]);
     }
 
     public function edit(Course $course)
     {
         Gate::authorize('manage-course', $course);
 
-        return view('course.edit', compact('course'));
+        return view('course.edit', ['course' => $course]);
     }
 
     public function update(Request $request, Course $course)
     {
         Gate::authorize('manage-course', $course);
 
-        $course->update($request->validate($this->rules()));
+        $validated = $request->validate($this->rules());
+        $course->update($validated);
 
         return redirect()
             ->route('courses.index')
@@ -63,14 +83,15 @@ class CourseController extends Controller
     {
         Gate::authorize('manage-course', $course);
 
+        $name = $course->name;
         $course->delete();
 
         return redirect()
             ->route('courses.index')
-            ->with('success', 'Course deleted successfully!');
+            ->with('success', "Course {$name} deleted successfully!");
     }
 
-    protected function rules(?Course $course = null): array
+    protected function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -78,7 +99,7 @@ class CourseController extends Controller
             'duration' => ['required', 'integer', 'min:1'],
             'fee' => ['required', 'numeric', 'min:0'],
             'difficulty' => ['required', Rule::in(['Easy', 'Medium', 'Hard'])],
-            'is_active' => ['required', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
         ];
     }
 }
