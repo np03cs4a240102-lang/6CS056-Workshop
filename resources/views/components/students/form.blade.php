@@ -1,4 +1,5 @@
 @props(['student'])
+
 <x-form-input name="name" label="Name" :value="$student->name" />
 <x-form-input name="email" label="Email" type="email" :value="$student->email" />
 <x-form-input name="phone" label="Phone" :value="$student->phone" />
